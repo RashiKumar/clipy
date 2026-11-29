@@ -396,7 +396,14 @@ async function saveVerified(
       }
       hash.update(value);
       try {
-        await fh.write(value);
+        // A successful write can save fewer bytes than requested. Finish the
+        // chunk before advancing, or the hash can pass for a truncated file.
+        let written = 0;
+        while (written < value.byteLength) {
+          const { bytesWritten } = await fh.write(value.subarray(written));
+          if (bytesWritten === 0) throw new Error("file write made no progress");
+          written += bytesWritten;
+        }
       } catch (err) {
         // A disk error is not a dropped connection: say what really failed.
         await reader.cancel().catch(() => undefined);
